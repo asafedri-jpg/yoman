@@ -66,6 +66,11 @@ a{color:var(--pri)}
   <h1>יומן טיפולים</h1>
   <p>מקליטים, וכל טיפול נכנס לטבלה של הילד</p>
 </header>
+<section id="loadSec" hidden style="border:2px solid #c77;background:#fff6f4">
+  <h2 style="margin-top:0">היומנים הקודמים עוד לא נטענו בטלפון הזה</h2>
+  <p class="hint" style="margin-top:0">כדי שכל טיפול חדש יתווסף כשורה לטבלה הקיימת של הילד, צריך לטעון פעם אחת את קובץ הגיבוי (json) או את קובצי ה-Word של הילדים. אפשר לבחור כמה קבצים ביחד.</p>
+  <div class="actions"><button id="loadBtn" type="button">טעינת היומנים הקיימים</button><button id="loadSkip" type="button" class="ghost">אין לי יומנים קודמים</button></div>
+</section>
 <main>
 <section id="newSec">
   <h2 id="formTitle">טיפול חדש</h2>
@@ -112,7 +117,7 @@ a{color:var(--pri)}
   <h2 style="margin-top:18px">גיבוי</h2>
   <p class="hint" style="margin-top:0">כל הטיפולים נשמרים בטלפון הזה בלבד. כדאי להוריד גיבוי מדי פעם ולשמור אותו בדרייב.</p>
   <div class="actions"><button id="backupBtn" type="button" class="ghost">הורדת גיבוי</button><button id="restoreBtn" type="button" class="ghost">שחזור מגיבוי</button></div>
-  <input id="restoreFile" type="file" accept=".json,application/json" hidden>
+  <input id="restoreFile" type="file" accept=".json,application/json,.docx" multiple hidden>
 </section>
 </main>
 <div id="status" role="status"></div>
@@ -199,7 +204,7 @@ async function save(){
   try{
     if(editingId){const i=sessions.findIndex(s=>s.id===editingId);if(i>=0){r.id=editingId;r.createdAt=sessions[i].createdAt;sessions[i]=r}}
     else{r.id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);r.createdAt=Date.now();sessions.push(r)}
-    persist();say('נשמר ביומן של '+patient);resetForm();
+    persist();{const c=ordered(patient).length;say(c>1?'נשמר כמפגש '+c+' ביומן של '+patient:'נשמר כמפגש ראשון של '+patient+(meta.loaded?'':'. אם יש לו טיפולים קודמים, טעני קודם את היומנים (הכפתור למעלה)'),c<=1&&!meta.loaded)}resetForm();
   }catch(e){say('השמירה לא הצליחה: '+(e.message||e))}
   finally{b.disabled=false}
 }
@@ -209,6 +214,7 @@ const openPts=new Set();
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function btn(text,cls,fn){const b=el('button',cls,text);b.type='button';b.onclick=fn;return b}
 function render(){
+  $('loadSec').hidden=!!meta.loaded;
   const names=[...new Set(sessions.map(s=>s.patient))].sort((a,b)=>a.localeCompare(b,'he'));
   $('chips').replaceChildren(...names.map(n=>btn(n,'small ghost',()=>{$('patient').value=n;$('process').focus()})));
   const dlist=$('ptList');dlist.replaceChildren(...names.map(n=>{const o=document.createElement('option');o.value=n;return o}));
@@ -317,7 +323,7 @@ async function impSave(){
       sessions.push({id:'s'+(base+i).toString(36)+Math.random().toString(36).slice(2,6),patient:who,date:r.date,noDate:!!r.noDate,course:r.course,process:r.process,plan:r.plan,createdAt:base+i,imported:true});have.add(who+'|'+r.date+'|'+r.process+'|'+r.course);n++}
     persist();
     for(const [k,g] of Object.entries(impGoals||{}))if(!((meta.patients||{})[k]||{}).goals?.some(Boolean))meta.patients={...(meta.patients||{}),[k]:{goals:g}};saveMeta();
-    say('נוספו '+n+' טיפולים'+(skip?' ('+skip+' כבר היו)':''));
+    meta.loaded=true;saveMeta();render();say('נוספו '+n+' טיפולים'+(skip?' ('+skip+' כבר היו)':''));
     impRows=[];$('impPrev').hidden=true;$('impFile').value='';$('impName').value='';
   }catch(e){say('נעצר אחרי '+n+' טיפולים: '+(e.message||e.code||e),true)}
 }
@@ -328,13 +334,29 @@ function showMeta(){$('therapist').value=meta.therapist||'';$('year').value=meta
 $('saveSettings').onclick=()=>{meta.therapist=$('therapist').value.trim();meta.year=$('year').value.trim();saveMeta();say('ההגדרות נשמרו')};
 $('backupBtn').onclick=()=>{const d=new Date();saveBlob(new Blob([JSON.stringify({v:1,sessions,meta},null,1)],{type:'application/json'}),'גיבוי יומן טיפולים '+d.getDate()+'.'+(d.getMonth()+1)+'.'+d.getFullYear()+'.json')};
 $('restoreBtn').onclick=()=>$('restoreFile').click();
-$('restoreFile').onchange=async()=>{const f=$('restoreFile').files[0];if(!f)return;
-  try{const d=JSON.parse(await f.text());if(!Array.isArray(d.sessions))throw new Error('קובץ לא מתאים');
-    const ids=new Set(sessions.map(s=>s.id));let n=0;for(const s of d.sessions)if(s&&s.id&&!ids.has(s.id)){sessions.push(s);n++}
-    if(d.meta&&d.meta.patients)meta.patients={...d.meta.patients,...(meta.patients||{})};
-    if(d.meta&&!meta.therapist)meta.therapist=d.meta.therapist||'';
-    saveMeta();persist();showMeta();say('שוחזרו '+n+' טיפולים');
-  }catch(e){say('השחזור לא הצליח: '+(e.message||e))}$('restoreFile').value=''};
+function addRows(rows,goals){
+  const have=new Set(sessions.map(s=>s.patient+'|'+s.date+'|'+s.process+'|'+s.course));let n=0;const base=Date.now();
+  rows.forEach((r,i)=>{const k=r.patient+'|'+r.date+'|'+r.process+'|'+r.course;if(have.has(k))return;have.add(k);
+    sessions.push({id:'s'+(base+i).toString(36)+Math.random().toString(36).slice(2,6),patient:r.patient,date:r.date,noDate:!!r.noDate,course:r.course||'',process:r.process||'',plan:r.plan||'',createdAt:base+i,imported:true});n++});
+  for(const [k,g] of Object.entries(goals||{}))if(!((meta.patients||{})[k]||{}).goals?.some(Boolean))meta.patients={...(meta.patients||{}),[k]:{goals:g}};
+  return n;
+}
+$('restoreFile').onchange=async()=>{const files=Array.from($('restoreFile').files);if(!files.length)return;let n=0;const bad=[];
+  for(const f of files){try{
+    if(/\.docx$/i.test(f.name)){const r=await readDocx(f);const who=code(r.name||f.name.replace(/\.docx$/i,'').replace(/טיפולים|יומן|תיעוד|-|_/g,' ').trim());
+      let prev='';const rows=r.rows.map(c=>{let d=parseDM(c[0]);const nd=!d;if(nd)d=prev;prev=d||prev;return {patient:who,date:d||today(),noDate:nd,course:c[1],process:c[2],plan:c[3]}});
+      n+=addRows(rows,r.goals.some(Boolean)?{[who]:r.goals}:{});
+    }else{const d=JSON.parse(await f.text());if(!Array.isArray(d.sessions))throw new Error('קובץ לא מתאים');
+      const ids=new Set(sessions.map(s=>s.id));for(const s of d.sessions)if(s&&s.id&&!ids.has(s.id)){sessions.push(s);n++}
+      if(d.meta&&d.meta.patients)meta.patients={...d.meta.patients,...(meta.patients||{})};
+      if(d.meta&&!meta.therapist)meta.therapist=d.meta.therapist||'';
+      if(d.meta&&!meta.year)meta.year=d.meta.year||'';}
+  }catch(e){bad.push(f.name)}}
+  meta.loaded=true;saveMeta();persist();showMeta();
+  say('נטענו '+n+' טיפולים של '+new Set(sessions.map(s=>s.patient)).size+' ילדים'+(bad.length?'. לא נקראו: '+bad.join(', '):''),true);
+  $('restoreFile').value=''};
+$('loadBtn').onclick=()=>$('restoreFile').click();
+$('loadSkip').onclick=()=>{meta.loaded=true;saveMeta();render()};
 
 /* ---------- dictation (browser speech recognition) ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let listening=false;
