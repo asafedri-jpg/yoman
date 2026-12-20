@@ -142,8 +142,8 @@ let rec=null;
 let sessions=[];let meta={therapist:'',year:'תשפ"ז',patients:{}};let editingId=null;
 
 /* ---------- codes: children are stored by the first letter of their name only ---------- */
-function code(n){n=String(n||'').trim().replace(/['"׳״.]/g,'');if(!n)return '';
-  const known=[...new Set(sessions.map(s=>s.patient))];if(known.includes(n))return n;
+function code(n){n=String(n||'').trim();const known=[...new Set(sessions.map(s=>s.patient))];if(known.includes(n))return n;
+  n=n.replace(/['"׳״.]/g,'');if(!n)return '';if(known.includes(n))return n;
   return n.length<=2?n:n[0];}
 /* ---------- Word ---------- */
 const xe=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
