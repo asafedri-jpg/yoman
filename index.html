@@ -399,19 +399,20 @@ function addRows(rows,goals){
   return n;
 }
 $('restoreFile').onchange=()=>loadFiles(Array.from($('restoreFile').files));
-async function loadFiles(files){if(!files.length)return;let n=0;const bad=[];
-  for(const f of files){try{
+async function loadFiles(files){if(!files.length)return;let n=0;const bad=[],info=[];
+  for(const f of files){const n0=n;try{
     if(/\.docx$/i.test(f.name)){const r=await readDocx(f);const who=code(r.name||f.name.replace(/\.docx$/i,'').replace(/טיפולים|יומן|תיעוד|-|_/g,' ').trim());
       let prev='';const rows=r.rows.map(c=>{let d=parseDM(c[0]);const nd=!d;if(nd)d=prev;prev=d||prev;return {patient:who,date:d||today(),noDate:nd,course:c[1],process:c[2],plan:c[3]}});
       n+=addRows(rows,r.goals.some(Boolean)?{[who]:r.goals}:{});
-    }else{const d=JSON.parse(await f.text());if(!Array.isArray(d.sessions))throw new Error('קובץ לא מתאים');
+    }else{let t=(await f.text()).replace(/^\uFEFF/,'');const i0=t.indexOf('{');if(i0>0)t=t.slice(i0);const d=JSON.parse(t);if(!Array.isArray(d.sessions))throw new Error('קובץ לא מתאים');
       const ids=new Set(sessions.map(s=>s.id));for(const s of d.sessions)if(s&&s.id&&!ids.has(s.id)){sessions.push(s);n++}
       if(d.meta&&d.meta.patients)meta.patients={...d.meta.patients,...(meta.patients||{})};
       if(d.meta&&!meta.therapist)meta.therapist=d.meta.therapist||'';
       if(d.meta&&!meta.year)meta.year=d.meta.year||'';}
-  }catch(e){bad.push(f.name)}}
+    info.push(f.name+': '+(n-n0)+' חדשים');
+  }catch(e){bad.push(f.name+' ('+((e&&e.message)||e)+')')}}
   meta.loaded=true;saveMeta();persist();showMeta();
-  say('נטענו '+n+' טיפולים של '+new Set(sessions.map(s=>s.patient)).size+' ילדים'+(bad.length?'. לא נקראו: '+bad.join(', '):''),true);
+  say('נוספו '+n+' טיפולים. ביומן יש עכשיו '+sessions.length+' טיפולים של '+new Set(sessions.map(s=>s.patient)).size+' ילדים. '+info.join(' · ')+(bad.length?' · לא נקראו: '+bad.join(', '):''),true);
   $('restoreFile').value='';$('impFile').value=''}
 $('loadBtn').onclick=()=>$('restoreFile').click();
 $('loadSkip').onclick=()=>{meta.loaded=true;saveMeta();render()};
