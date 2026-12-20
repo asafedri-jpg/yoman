@@ -142,7 +142,7 @@ const heDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?m[3]+'
 $('date').value=today();
 
 let rec=null;
-let sessions=[];let meta={therapist:'',year:'תשפ"ז',patients:{}};let editingId=null;
+let sessions=[];let meta={therapist:'',year:'תשפ"ז',patients:{},gcid:'1023352654952-j8dcljsgq3jfure3hf7rno8ousg4unbq.apps.googleusercontent.com'};let editingId=null;
 
 /* ---------- codes: children are stored by the first letter of their name only ---------- */
 function code(n){n=String(n||'').trim();const known=[...new Set(sessions.map(s=>s.patient))];if(known.includes(n))return n;
