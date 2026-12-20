@@ -181,8 +181,9 @@ async function shareDoc(name){
   try{
     const f=new File([await docBlob(name)],fileName(name),{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});
     if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:fileName(name)})}
-    else{saveBlob(f,f.name);say('בטלפון הזה אין שיתוף קבצים, אז הקובץ ירד. אפשר להעלות אותו לדרייב מהתיקייה של ההורדות.')}
-  }catch(e){if(e&&e.name==='AbortError')return;say('השיתוף לא הצליח: '+(e.message||e))}
+    else{saveBlob(f,f.name);say('במכשיר הזה אין שיתוף קבצים, אז הקובץ ירד להורדות. אפשר לגרור אותו לתיקייה בדרייב.',true)}
+  }catch(e){if(e&&e.name==='AbortError')return;
+    try{saveBlob(await docBlob(name),fileName(name));say('השיתוף לא נתמך כאן, אז הקובץ ירד להורדות. אפשר לגרור אותו לתיקייה בדרייב.',true)}catch(e2){say('השיתוף לא הצליח: '+(e2.message||e2),true)}}
 }
 
 /* ---------- storage (this phone only) ---------- */
