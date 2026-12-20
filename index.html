@@ -106,7 +106,7 @@ a{color:var(--pri)}
   <h2>ייבוא טיפולים קיימים</h2>
   <p class="hint" style="margin-top:0">קבצי Word עם הטבלה נכנסים כמו שהם, כל ילד לפי האות שלו.</p>
   <label for="impName">קוד המטופל/ת (רק כשמייבאים קובץ אחד בלי שם; אחרת להשאיר ריק)</label><input id="impName" list="ptList" autocomplete="off">
-  <label for="impFile">קבצי Word (אפשר כמה ביחד)</label><input id="impFile" type="file" accept=".docx" multiple>
+  <label for="impFile">קבצי Word (אפשר כמה ביחד)</label><input id="impFile" type="file" multiple>
   <div class="actions"><button id="impBtn" type="button" class="ghost">קריאת הטיפולים</button></div>
   <div id="impPrev" hidden></div>
 </section>
@@ -121,7 +121,7 @@ a{color:var(--pri)}
   <h2 style="margin-top:18px">גיבוי</h2>
   <p class="hint" style="margin-top:0">כל הטיפולים נשמרים בטלפון הזה בלבד. כדאי להוריד גיבוי מדי פעם ולשמור אותו בדרייב.</p>
   <div class="actions"><button id="backupBtn" type="button" class="ghost">הורדת גיבוי</button><button id="restoreBtn" type="button" class="ghost">שחזור מגיבוי</button></div>
-  <input id="restoreFile" type="file" accept=".json,application/json,.docx" multiple hidden>
+  <input id="restoreFile" type="file" multiple hidden>
 </section>
 </main>
 <div id="status" role="status"></div>
@@ -336,7 +336,8 @@ async function readDocx(file){
 }
 async function impRead(){
   const files=Array.from($('impFile').files);
-  if(!files.length){say('צריך לבחור קבצי Word');return}
+  if(!files.length){say('צריך לבחור קובץ');return}
+  if(files.some(f=>!/\.docx$/i.test(f.name)))return loadFiles(files);
   const b=$('impBtn');b.disabled=true;impGoals={};impRows=[];
   const one=files.length===1, typed=$('impName').value.trim();
   let k=0;
@@ -397,7 +398,8 @@ function addRows(rows,goals){
   for(const [k,g] of Object.entries(goals||{}))if(!((meta.patients||{})[k]||{}).goals?.some(Boolean))meta.patients={...(meta.patients||{}),[k]:{goals:g}};
   return n;
 }
-$('restoreFile').onchange=async()=>{const files=Array.from($('restoreFile').files);if(!files.length)return;let n=0;const bad=[];
+$('restoreFile').onchange=()=>loadFiles(Array.from($('restoreFile').files));
+async function loadFiles(files){if(!files.length)return;let n=0;const bad=[];
   for(const f of files){try{
     if(/\.docx$/i.test(f.name)){const r=await readDocx(f);const who=code(r.name||f.name.replace(/\.docx$/i,'').replace(/טיפולים|יומן|תיעוד|-|_/g,' ').trim());
       let prev='';const rows=r.rows.map(c=>{let d=parseDM(c[0]);const nd=!d;if(nd)d=prev;prev=d||prev;return {patient:who,date:d||today(),noDate:nd,course:c[1],process:c[2],plan:c[3]}});
@@ -410,7 +412,7 @@ $('restoreFile').onchange=async()=>{const files=Array.from($('restoreFile').file
   }catch(e){bad.push(f.name)}}
   meta.loaded=true;saveMeta();persist();showMeta();
   say('נטענו '+n+' טיפולים של '+new Set(sessions.map(s=>s.patient)).size+' ילדים'+(bad.length?'. לא נקראו: '+bad.join(', '):''),true);
-  $('restoreFile').value=''};
+  $('restoreFile').value='';$('impFile').value=''}
 $('loadBtn').onclick=()=>$('restoreFile').click();
 $('loadSkip').onclick=()=>{meta.loaded=true;saveMeta();render()};
 
