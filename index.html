@@ -90,6 +90,7 @@ a{color:var(--pri)}
     <label for="course">מהלך המפגש (פרונטלי / מקוון / היעדרות)</label><textarea id="course" style="min-height:60px"></textarea>
     <label for="plan">תכנון המפגש הבא</label><textarea id="plan" style="min-height:60px"></textarea>
   </details>
+  <div class="actions" id="draftWrap" hidden><button id="draftBtn" type="button" class="ghost">ניסוח מקצועי</button></div>
   <div class="actions">
     <button id="saveBtn" type="button">שמור ביומן</button>
     <button id="cancelBtn" type="button" class="ghost">ניקוי</button>
@@ -113,6 +114,9 @@ a{color:var(--pri)}
 <section>
   <h2>הגדרות</h2>
   <div class="row"><div><label for="therapist">שם המטפלת (לראש הקובץ)</label><input id="therapist"></div><div><label for="year">שנת לימודים</label><input id="year"></div></div>
+  <label for="apiKey">מפתח API של Anthropic (לא חובה, לניסוח מקצועי)</label>
+  <input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-...">
+  <p class="hint">המפתח נשמר רק בטלפון הזה. בלי מפתח, הטקסט נכנס לטבלה כמו שהוקלט.</p>
   <div class="actions"><button id="saveSettings" type="button" class="ghost">שמור הגדרות</button></div>
   <h2 style="margin-top:18px">גיבוי</h2>
   <p class="hint" style="margin-top:0">כל הטיפולים נשמרים בטלפון הזה בלבד. כדאי להוריד גיבוי מדי פעם ולשמור אותו בדרייב.</p>
@@ -209,6 +213,58 @@ async function save(){
   finally{b.disabled=false}
 }
 
+/* ---------- Claude ---------- */
+async function askClaude(text,image){
+  if(!meta.apiKey)throw new Error('חסר מפתח API בהגדרות');
+  const {Anthropic}=await import('./anthropic.mjs');
+  const client=new Anthropic({apiKey:meta.apiKey,dangerouslyAllowBrowser:true});
+  const content=[];
+  if(image){const b64=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(image)});
+    content.push({type:'image',source:{type:'base64',media_type:image.type||'image/jpeg',data:b64}})}
+  content.push({type:'text',text});
+  const res=await client.beta.messages.create({model:'claude-opus-5-5',max_tokens:16000,betas:['server-side-fallback-2026-07-01'],fallbacks:'default',
+    output_config:{effort:'medium'},messages:[{role:'user',content}]});
+  if(res.stop_reason==='refusal')throw new Error('הבקשה נדחתה, נסי לנסח אחרת');
+  const out=res.content.filter(b=>b.type==='text').map(b=>b.text).join('');
+  const m=out.match(/\{[\s\S]*\}/);if(!m)throw new Error('התשובה לא הגיעה בפורמט הצפוי');
+  return JSON.parse(m[0]);
+}
+function errMsg(e){const st=e&&e.status;if(st===401)return 'מפתח ה-API לא תקין';if(st===429)return 'יותר מדי בקשות, נסי שוב בעוד דקה';if(st===529||st===503)return 'השירות עמוס, נסי שוב בעוד רגע';if(e&&/fetch|network/i.test(e.message||''))return 'אין חיבור לאינטרנט';return (e&&e.message)||String(e)}
+const PROMPT=`את/ה עוזר/ת תיעוד לפיזיותרפיסטית ילדים (התפתחותית) במתי"א (חינוך מיוחד).
+היא הקליטה או הקלידה בשפה חופשית תיאור של טיפול שנתנה לילד. ההקלטה עברה זיהוי דיבור, ולכן ייתכנו שגיאות זיהוי: תקן/י אותן לפי ההקשר (למשל "בלייזפוד" = BlazePod, "ש"מ" = שיווי משקל, "שת"פ" = שיתוף פעולה).
+נסח/י את הדברים לטבלת התיעוד שלה, בדיוק בסגנון שלה: משפטים קצרים וטלגרפיים, עניינים ומקצועיים, בזמן הווה, בלי נושא בתחילת כל משפט ובלי מילים מיותרות. היא משתמשת בקיצורים כמו שת"פ, ש"מ, ובביטויים כמו "בחדר טיפולים", "בחדר פיזיו", "יציאה לחצר".
+דוגמאות אמיתיות לסגנון שלה (מהעמודה של התהליך הטיפולי):
+- "זמן קצר בחדר טיפולים. עובר מדבר לדבר. מדרגות עלה וירד פעמיים. עולה רסיפרוקלי בתמיכת שתי ידיים על מעקה. יורד רגל סוגרת, שתי ידיים."
+- "בחדר טיפולים. שת"פ לפרק זמן קצר. מסלול בלייזפוד עליה וירידה במדרגות. מבצע רצף עם תיווך מבלייזפוד אחד לשני. עולה ויורד בתמיכת שתי ידיים. מתכופף לסקוואט בעמידה וחוזר לעמידה תוך שמירה על יציבות."
+- "יציאה לחצר. נהנה מאוד, נהנה לחקור בעצמו. ממעט להגיב לתיווך שלי, עסוק. בסוף הביע עניין בנדנדה. טיפס עם עזרה רבה שלי. נראה שחושש."
+- תכנון: "לשים לב בתרגול פעם הבאה מאיזה מדרגות מתרגלים."
+שלוש העמודות:
+1. course – "תיאור מהלך המפגש הטיפולי": קצר מאוד. סוג המפגש ומקומו (פרונטלי / מקוון / פגישת הורים, בחדר טיפולים / בחצר / בגן) והיעדרות אם הייתה (למשל "יום מחלה שלי", "התלמיד נעדר").
+2. process – "תיאור התהליך הטיפולי": עיקר התיעוד. מה תורגל ואיך הילד ביצע, שיתוף פעולה, התנגדות, קשב, מוסחות, מוטיבציה, תצפיות מוטוריות.
+3. plan – "תכנון המפגש הבא": רק אם נאמר משהו על ההמשך (פעילויות, דגשים, ציוד, סביבה).
+כללים:
+- אל תמציא/י שום עובדה שלא נאמרה. עמודה בלי מידע נשארת ריקה (""). אם המפגש לא התקיים, רק course מתמלא.
+- בלי כוכביות, בלי מרקדאון, בלי שם הילד בתוך הטקסט.
+- patient: מטעמי פרטיות, כל ילד מזוהה רק בקוד: האות הראשונה של שמו (למשל שם שמתחיל במ׳ = "מ"). אם ברשימת המטופלים הקיימים יש קוד ארוך יותר שמתאים (למשל "מר"), החזר/י אותו. אם לא נאמר שם, החזר/י "".
+- date: תאריך המפגש בפורמט YYYY-MM-DD. התאריך היום הוא {TODAY}. אם נאמר "היום" או לא נאמר תאריך, החזר/י את התאריך של היום; "אתמול" = יום קודם, וכן הלאה.
+החזר/י JSON בלבד, בדיוק במבנה: {"patient":"","date":"","course":"","process":"","plan":""}`;
+async function draft(){
+  const raw=[$('course').value.trim()&&('מהלך: '+$('course').value.trim()),$('process').value.trim(),$('plan').value.trim()&&('תכנון: '+$('plan').value.trim())].filter(Boolean).join('\n');
+  if(!raw){say('צריך קודם להקליט או לכתוב מה היה בטיפול');return}
+  const b=$('draftBtn');b.disabled=true;b.textContent='מנסח…';
+  try{
+    const names=[...new Set(sessions.map(s=>s.patient))];
+    const input=PROMPT.replace('{TODAY}',today())+'\n\nמטופלים קיימים: '+(names.join(', ')||'(אין עדיין)')+
+      ($('patient').value.trim()?'\nהקוד שנבחר בטופס: '+$('patient').value.trim():'')+'\n\nהתיאור שלה:\n"""\n'+raw+'\n"""';
+    const r=await askClaude(input);
+    if(r.patient&&!$('patient').value.trim())$('patient').value=code(r.patient);
+    if(r.date&&/^\d{4}-\d{2}-\d{2}$/.test(r.date))$('date').value=r.date;
+    $('course').value=r.course||'';$('process').value=r.process||'';$('plan').value=r.plan||'';
+    if(r.course||r.plan)$('more').open=true;
+    say('נוסח. אפשר לתקן ואז לשמור');
+  }catch(e){say('הניסוח לא הצליח: '+errMsg(e),true)}
+  finally{b.disabled=false;b.textContent='ניסוח מקצועי'}
+}
 /* ---------- list ---------- */
 const openPts=new Set();
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
@@ -330,9 +386,9 @@ async function impSave(){
 $('impBtn').onclick=impRead;
 
 /* ---------- settings ---------- */
-function showMeta(){$('therapist').value=meta.therapist||'';$('year').value=meta.year||''}
-$('saveSettings').onclick=()=>{meta.therapist=$('therapist').value.trim();meta.year=$('year').value.trim();saveMeta();say('ההגדרות נשמרו')};
-$('backupBtn').onclick=()=>{const d=new Date();saveBlob(new Blob([JSON.stringify({v:1,sessions,meta},null,1)],{type:'application/json'}),'גיבוי יומן טיפולים '+d.getDate()+'.'+(d.getMonth()+1)+'.'+d.getFullYear()+'.json')};
+function showMeta(){$('therapist').value=meta.therapist||'';$('year').value=meta.year||'';$('apiKey').value=meta.apiKey||'';$('draftWrap').hidden=!meta.apiKey}
+$('saveSettings').onclick=()=>{meta.therapist=$('therapist').value.trim();meta.year=$('year').value.trim();meta.apiKey=$('apiKey').value.trim();saveMeta();showMeta();say('ההגדרות נשמרו')};
+$('backupBtn').onclick=()=>{const d=new Date();saveBlob(new Blob([JSON.stringify({v:1,sessions,meta:{...meta,apiKey:''}},null,1)],{type:'application/json'}),'גיבוי יומן טיפולים '+d.getDate()+'.'+(d.getMonth()+1)+'.'+d.getFullYear()+'.json')};
 $('restoreBtn').onclick=()=>$('restoreFile').click();
 function addRows(rows,goals){
   const have=new Set(sessions.map(s=>s.patient+'|'+s.date+'|'+s.process+'|'+s.course));let n=0;const base=Date.now();
@@ -373,7 +429,7 @@ if(SR){
   };
 }
 
-$('saveBtn').onclick=save;$('cancelBtn').onclick=resetForm;
+$('saveBtn').onclick=save;$('draftBtn').onclick=draft;$('cancelBtn').onclick=resetForm;
 
 /* ---------- boot ---------- */
 sessions=LS.get('tl.sessions',[]);meta={...meta,...LS.get('tl.meta',{})};meta.patients={...(meta.patients||{})};
